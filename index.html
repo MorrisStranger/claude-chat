@@ -1,0 +1,742 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Claude</title>
+<style>
+  :root {
+    --bg: #1a1a1a;
+    --surface: #242424;
+    --surface2: #2e2e2e;
+    --border: #383838;
+    --text: #ececec;
+    --text-dim: #888;
+    --accent: #c96442;
+    --accent-hover: #d97452;
+    --user-bg: #2e2e2e;
+    --claude-bg: #242424;
+    --code-bg: #1a1a1a;
+    --radius: 12px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); height: 100vh; display: flex; flex-direction: column; }
+
+  /* Setup overlay */
+  #setup {
+    position: fixed; inset: 0; background: var(--bg); display: flex;
+    align-items: center; justify-content: center; z-index: 100;
+    padding: 24px;
+  }
+  #setup.hidden { display: none; }
+  .setup-card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 40px; max-width: 480px; width: 100%;
+  }
+  .setup-logo { font-size: 32px; font-weight: 700; color: var(--accent); margin-bottom: 8px; }
+  .setup-subtitle { color: var(--text-dim); margin-bottom: 32px; font-size: 14px; }
+  .setup-card label { font-size: 13px; color: var(--text-dim); display: block; margin-bottom: 6px; }
+  .setup-card input, .setup-card select {
+    width: 100%; padding: 10px 14px; background: var(--surface2);
+    border: 1px solid var(--border); border-radius: 8px; color: var(--text);
+    font-size: 14px; outline: none; margin-bottom: 16px;
+  }
+  .setup-card input:focus, .setup-card select:focus { border-color: var(--accent); }
+  .setup-card input::placeholder { color: var(--text-dim); }
+  .btn-primary {
+    width: 100%; padding: 11px; background: var(--accent); color: #fff;
+    border: none; border-radius: 8px; font-size: 14px; font-weight: 600;
+    cursor: pointer; transition: background 0.15s;
+  }
+  .btn-primary:hover { background: var(--accent-hover); }
+  .setup-note { font-size: 12px; color: var(--text-dim); margin-top: 16px; text-align: center; line-height: 1.5; }
+
+  /* App shell */
+  #app { display: flex; flex-direction: column; height: 100vh; }
+
+  /* Header */
+  header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 14px 20px; border-bottom: 1px solid var(--border);
+    background: var(--surface); flex-shrink: 0;
+  }
+  .header-left { display: flex; align-items: center; gap: 12px; }
+  .logo { font-size: 18px; font-weight: 700; color: var(--accent); }
+  .model-select {
+    background: var(--surface2); border: 1px solid var(--border);
+    color: var(--text); padding: 5px 10px; border-radius: 6px; font-size: 13px;
+    outline: none; cursor: pointer;
+  }
+  .model-select:focus { border-color: var(--accent); }
+  .header-actions { display: flex; gap: 8px; }
+  .btn-icon {
+    background: none; border: 1px solid var(--border); color: var(--text-dim);
+    padding: 5px 12px; border-radius: 6px; font-size: 12px; cursor: pointer;
+    transition: all 0.15s;
+  }
+  .btn-icon:hover { border-color: var(--text-dim); color: var(--text); }
+
+  /* Messages */
+  #messages {
+    flex: 1; overflow-y: auto; padding: 24px 0;
+    scroll-behavior: smooth;
+  }
+  #messages::-webkit-scrollbar { width: 6px; }
+  #messages::-webkit-scrollbar-track { background: transparent; }
+  #messages::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+  .msg-wrapper { max-width: 800px; margin: 0 auto; padding: 0 20px; }
+  .msg { display: flex; gap: 14px; margin-bottom: 28px; align-items: flex-start; }
+  .msg-avatar {
+    width: 32px; height: 32px; border-radius: 50%; display: flex;
+    align-items: center; justify-content: center; font-size: 13px;
+    font-weight: 700; flex-shrink: 0; margin-top: 2px;
+  }
+  .msg.user .msg-avatar { background: var(--accent); color: #fff; }
+  .msg.claude .msg-avatar { background: #5a4a3a; color: #d4a078; }
+  .msg-body { flex: 1; min-width: 0; }
+  .msg-name { font-size: 12px; font-weight: 600; color: var(--text-dim); margin-bottom: 6px; }
+  .msg.user .msg-name { color: #c4a47a; }
+  .msg.claude .msg-name { color: #8ab4d4; }
+  .msg-content { font-size: 15px; line-height: 1.7; color: var(--text); }
+  .msg-content p { margin-bottom: 12px; }
+  .msg-content p:last-child { margin-bottom: 0; }
+  .msg-content strong { font-weight: 600; }
+  .msg-content em { font-style: italic; }
+  .msg-content ul, .msg-content ol { padding-left: 20px; margin-bottom: 12px; }
+  .msg-content li { margin-bottom: 4px; }
+  .msg-content h1, .msg-content h2, .msg-content h3 {
+    font-weight: 600; margin-bottom: 8px; margin-top: 16px;
+  }
+  .msg-content h1:first-child, .msg-content h2:first-child, .msg-content h3:first-child { margin-top: 0; }
+  .msg-content h1 { font-size: 20px; }
+  .msg-content h2 { font-size: 17px; }
+  .msg-content h3 { font-size: 15px; }
+  .msg-content code {
+    background: var(--code-bg); border: 1px solid var(--border);
+    border-radius: 4px; padding: 1px 6px; font-family: 'SF Mono', 'Fira Code', monospace;
+    font-size: 13px; color: #e8a87c;
+  }
+  .msg-content pre {
+    background: var(--code-bg); border: 1px solid var(--border);
+    border-radius: 8px; padding: 16px; overflow-x: auto; margin-bottom: 12px;
+  }
+  .msg-content pre code {
+    background: none; border: none; padding: 0; color: #e0c9a0;
+    font-size: 13px; line-height: 1.6;
+  }
+  .msg-content blockquote {
+    border-left: 3px solid var(--accent); padding-left: 14px;
+    color: var(--text-dim); margin-bottom: 12px;
+  }
+  .msg-content hr { border: none; border-top: 1px solid var(--border); margin: 16px 0; }
+  .msg-content a { color: #7db3d4; text-decoration: none; }
+  .msg-content a:hover { text-decoration: underline; }
+  .msg-content table { border-collapse: collapse; width: 100%; margin-bottom: 12px; font-size: 14px; }
+  .msg-content th, .msg-content td { border: 1px solid var(--border); padding: 8px 12px; }
+  .msg-content th { background: var(--surface2); font-weight: 600; }
+
+  /* Thinking block */
+  .thinking-block {
+    background: var(--surface2); border: 1px solid var(--border);
+    border-radius: 8px; padding: 12px 14px; margin-bottom: 12px;
+    font-size: 13px; color: var(--text-dim); font-style: italic;
+  }
+  .thinking-toggle {
+    font-size: 12px; color: var(--text-dim); cursor: pointer;
+    display: flex; align-items: center; gap: 4px; margin-bottom: 8px;
+    user-select: none; font-style: normal; font-weight: 500;
+  }
+  .thinking-toggle:hover { color: var(--text); }
+  .thinking-content { line-height: 1.6; white-space: pre-wrap; }
+  .thinking-content.collapsed { display: none; }
+
+  /* Cursor blink */
+  .cursor { display: inline-block; width: 2px; height: 1em; background: var(--text); vertical-align: text-bottom; animation: blink 0.8s step-end infinite; }
+  @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0; } }
+
+  /* Typing indicator */
+  .typing-dots { display: flex; gap: 4px; padding: 4px 0; }
+  .typing-dots span { width: 6px; height: 6px; background: var(--text-dim); border-radius: 50%; animation: dot 1.2s ease-in-out infinite; }
+  .typing-dots span:nth-child(2) { animation-delay: 0.2s; }
+  .typing-dots span:nth-child(3) { animation-delay: 0.4s; }
+  @keyframes dot { 0%, 60%, 100% { transform: translateY(0); opacity: 0.4; } 30% { transform: translateY(-4px); opacity: 1; } }
+
+  /* Error */
+  .msg-error { background: #3a1a1a; border: 1px solid #6b2a2a; border-radius: 8px; padding: 12px; font-size: 13px; color: #e07070; }
+
+  /* System message */
+  .system-msg { text-align: center; font-size: 12px; color: var(--text-dim); padding: 8px 20px; margin-bottom: 16px; }
+
+  /* Input area */
+  #input-area {
+    border-top: 1px solid var(--border); background: var(--surface);
+    padding: 16px 20px; flex-shrink: 0;
+  }
+  .input-wrapper { max-width: 800px; margin: 0 auto; position: relative; }
+  .input-box {
+    display: flex; align-items: flex-end; gap: 10px;
+    background: var(--surface2); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 10px 12px; transition: border-color 0.15s;
+  }
+  .input-box:focus-within { border-color: #555; }
+  #prompt {
+    flex: 1; background: none; border: none; color: var(--text);
+    font-size: 15px; outline: none; resize: none; max-height: 200px;
+    font-family: inherit; line-height: 1.5;
+  }
+  #prompt::placeholder { color: var(--text-dim); }
+  #send-btn {
+    width: 34px; height: 34px; border-radius: 8px; border: none;
+    background: var(--accent); color: #fff; cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    transition: all 0.15s; flex-shrink: 0; font-size: 16px;
+  }
+  #send-btn:hover { background: var(--accent-hover); }
+  #send-btn:disabled { background: var(--border); cursor: not-allowed; opacity: 0.5; }
+  .input-hint { font-size: 11px; color: var(--text-dim); text-align: center; margin-top: 8px; }
+
+  /* System prompt panel */
+  #sys-panel {
+    max-width: 800px; margin: 0 auto 12px;
+    background: var(--surface2); border: 1px solid var(--border);
+    border-radius: 8px; overflow: hidden; display: none;
+  }
+  #sys-panel.open { display: block; }
+  #sys-panel textarea {
+    width: 100%; padding: 10px 14px; background: none; border: none;
+    color: var(--text); font-size: 13px; resize: none; outline: none;
+    font-family: inherit; line-height: 1.5;
+  }
+  #sys-panel textarea::placeholder { color: var(--text-dim); }
+  .sys-panel-header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 8px 14px 0; font-size: 12px; color: var(--text-dim);
+    font-weight: 500;
+  }
+
+  /* Empty state */
+  #empty-state {
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    height: 100%; padding: 40px;
+  }
+  #empty-state.hidden { display: none; }
+  .empty-title { font-size: 28px; font-weight: 700; color: var(--accent); margin-bottom: 8px; }
+  .empty-sub { color: var(--text-dim); font-size: 15px; margin-bottom: 32px; }
+  .suggestions { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; max-width: 600px; }
+  .suggestion {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+    padding: 10px 16px; font-size: 13px; color: var(--text-dim); cursor: pointer;
+    transition: all 0.15s; text-align: left;
+  }
+  .suggestion:hover { border-color: var(--accent); color: var(--text); }
+</style>
+</head>
+<body>
+
+<!-- Setup screen -->
+<div id="setup">
+  <div class="setup-card">
+    <div class="setup-logo">Claude</div>
+    <div class="setup-subtitle">Enter your Anthropic API key to get started. Your key is stored locally in your browser and never sent anywhere except directly to Anthropic.</div>
+    <label>Anthropic API Key</label>
+    <input type="password" id="api-key-input" placeholder="sk-ant-api03-..." autocomplete="off">
+    <label>Default Model</label>
+    <select id="setup-model">
+      <option value="claude-opus-4-6">Claude Opus 4.6 (most capable)</option>
+      <option value="claude-sonnet-4-6" selected>Claude Sonnet 4.6 (fast &amp; smart)</option>
+      <option value="claude-haiku-4-5">Claude Haiku 4.5 (fastest)</option>
+    </select>
+    <button class="btn-primary" onclick="saveSetup()">Start Chatting</button>
+    <div class="setup-note">Your API key is saved to localStorage. <a href="#" onclick="clearKey()" style="color:var(--accent)">Clear it</a> at any time.</div>
+  </div>
+</div>
+
+<!-- Main app -->
+<div id="app">
+  <header>
+    <div class="header-left">
+      <div class="logo">Claude</div>
+      <select class="model-select" id="model-select">
+        <option value="claude-opus-4-6">Opus 4.6</option>
+        <option value="claude-sonnet-4-6" selected>Sonnet 4.6</option>
+        <option value="claude-haiku-4-5">Haiku 4.5</option>
+      </select>
+    </div>
+    <div class="header-actions">
+      <button class="btn-icon" onclick="toggleSysPanel()">System prompt</button>
+      <button class="btn-icon" onclick="toggleThinking()">💭 Thinking: <span id="thinking-label">off</span></button>
+      <button class="btn-icon" onclick="clearChat()">New chat</button>
+      <button class="btn-icon" onclick="showSetup()">API key</button>
+    </div>
+  </header>
+
+  <div id="messages">
+    <div id="empty-state">
+      <div class="empty-title">Claude</div>
+      <div class="empty-sub">How can I help you today?</div>
+      <div class="suggestions">
+        <div class="suggestion" onclick="useSuggestion(this)">Explain a complex topic simply</div>
+        <div class="suggestion" onclick="useSuggestion(this)">Help me debug my code</div>
+        <div class="suggestion" onclick="useSuggestion(this)">Write a professional email</div>
+        <div class="suggestion" onclick="useSuggestion(this)">Brainstorm ideas for a project</div>
+        <div class="suggestion" onclick="useSuggestion(this)">Summarize a long document</div>
+        <div class="suggestion" onclick="useSuggestion(this)">Create a step-by-step plan</div>
+      </div>
+    </div>
+  </div>
+
+  <div id="input-area">
+    <div class="input-wrapper">
+      <div id="sys-panel">
+        <div class="sys-panel-header">
+          <span>System prompt</span>
+          <span style="cursor:pointer" onclick="toggleSysPanel()">✕</span>
+        </div>
+        <textarea id="system-prompt" rows="3" placeholder="You are a helpful assistant..."></textarea>
+      </div>
+      <div class="input-box">
+        <textarea id="prompt" rows="1" placeholder="Message Claude..." onkeydown="handleKey(event)" oninput="autoResize(this)"></textarea>
+        <button id="send-btn" onclick="sendMessage()">↑</button>
+      </div>
+      <div class="input-hint">Press Enter to send · Shift+Enter for new line</div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ─── State ───────────────────────────────────────────────────────────────────
+let messages = [];
+let isStreaming = false;
+let useThinking = false;
+let abortController = null;
+
+// ─── Init ─────────────────────────────────────────────────────────────────────
+window.addEventListener('DOMContentLoaded', () => {
+  const key = localStorage.getItem('claude_api_key');
+  const model = localStorage.getItem('claude_model') || 'claude-sonnet-4-6';
+
+  if (key) {
+    document.getElementById('setup').classList.add('hidden');
+    document.getElementById('model-select').value = model;
+  } else {
+    document.getElementById('setup-model').value = model;
+  }
+});
+
+// ─── Setup ───────────────────────────────────────────────────────────────────
+function saveSetup() {
+  const key = document.getElementById('api-key-input').value.trim();
+  const model = document.getElementById('setup-model').value;
+  if (!key) { alert('Please enter your API key.'); return; }
+  localStorage.setItem('claude_api_key', key);
+  localStorage.setItem('claude_model', model);
+  document.getElementById('model-select').value = model;
+  document.getElementById('setup').classList.add('hidden');
+  document.getElementById('api-key-input').value = '';
+}
+
+function showSetup() {
+  document.getElementById('setup').classList.remove('hidden');
+}
+
+function clearKey() {
+  localStorage.removeItem('claude_api_key');
+  location.reload();
+}
+
+// ─── UI helpers ──────────────────────────────────────────────────────────────
+function handleKey(e) {
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); }
+}
+
+function autoResize(el) {
+  el.style.height = 'auto';
+  el.style.height = Math.min(el.scrollHeight, 200) + 'px';
+}
+
+function toggleSysPanel() {
+  document.getElementById('sys-panel').classList.toggle('open');
+}
+
+function toggleThinking() {
+  useThinking = !useThinking;
+  document.getElementById('thinking-label').textContent = useThinking ? 'on' : 'off';
+}
+
+function clearChat() {
+  messages = [];
+  const msgs = document.getElementById('messages');
+  msgs.innerHTML = '';
+  const empty = document.createElement('div');
+  empty.id = 'empty-state';
+  empty.innerHTML = `
+    <div class="empty-title">Claude</div>
+    <div class="empty-sub">How can I help you today?</div>
+    <div class="suggestions">
+      <div class="suggestion" onclick="useSuggestion(this)">Explain a complex topic simply</div>
+      <div class="suggestion" onclick="useSuggestion(this)">Help me debug my code</div>
+      <div class="suggestion" onclick="useSuggestion(this)">Write a professional email</div>
+      <div class="suggestion" onclick="useSuggestion(this)">Brainstorm ideas for a project</div>
+      <div class="suggestion" onclick="useSuggestion(this)">Summarize a long document</div>
+      <div class="suggestion" onclick="useSuggestion(this)">Create a step-by-step plan</div>
+    </div>`;
+  msgs.appendChild(empty);
+}
+
+function useSuggestion(el) {
+  const prompt = document.getElementById('prompt');
+  prompt.value = el.textContent;
+  autoResize(prompt);
+  prompt.focus();
+}
+
+function scrollToBottom() {
+  const msgs = document.getElementById('messages');
+  msgs.scrollTop = msgs.scrollHeight;
+}
+
+// ─── Markdown renderer (lightweight) ─────────────────────────────────────────
+function renderMarkdown(text) {
+  // Escape HTML first
+  let html = text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+
+  // Code blocks (``` ```)
+  html = html.replace(/```(\w*)\n?([\s\S]*?)```/g, (_, lang, code) =>
+    `<pre><code class="lang-${lang}">${code.trim()}</code></pre>`);
+
+  // Inline code
+  html = html.replace(/`([^`]+)`/g, '<code>$1</code>');
+
+  // Headers
+  html = html.replace(/^### (.+)$/gm, '<h3>$1</h3>');
+  html = html.replace(/^## (.+)$/gm, '<h2>$1</h2>');
+  html = html.replace(/^# (.+)$/gm, '<h1>$1</h1>');
+
+  // Bold & italic
+  html = html.replace(/\*\*\*(.+?)\*\*\*/g, '<strong><em>$1</em></strong>');
+  html = html.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+  html = html.replace(/\*(.+?)\*/g, '<em>$1</em>');
+
+  // Horizontal rule
+  html = html.replace(/^---+$/gm, '<hr>');
+
+  // Blockquote
+  html = html.replace(/^&gt; (.+)$/gm, '<blockquote>$1</blockquote>');
+
+  // Unordered lists
+  html = html.replace(/^[*\-] (.+)$/gm, '<li>$1</li>');
+  html = html.replace(/(<li>[\s\S]+?<\/li>)(?!\s*<li>)/g, '<ul>$1</ul>');
+
+  // Ordered lists
+  html = html.replace(/^\d+\. (.+)$/gm, '<li>$1</li>');
+
+  // Links
+  html = html.replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+
+  // Tables (simple)
+  html = html.replace(/(\|.+\|\n\|[-: |]+\|\n(?:\|.+\|\n?)+)/g, (table) => {
+    const rows = table.trim().split('\n');
+    const headers = rows[0].split('|').filter(c => c.trim()).map(c => `<th>${c.trim()}</th>`).join('');
+    const body = rows.slice(2).map(r =>
+      '<tr>' + r.split('|').filter(c => c.trim()).map(c => `<td>${c.trim()}</td>`).join('') + '</tr>'
+    ).join('');
+    return `<table><thead><tr>${headers}</tr></thead><tbody>${body}</tbody></table>`;
+  });
+
+  // Paragraphs (wrap non-block lines)
+  const lines = html.split('\n');
+  const result = [];
+  let inBlock = false;
+  for (const line of lines) {
+    const isBlock = /^<(h[123]|pre|ul|ol|li|blockquote|hr|table|thead|tbody|tr)/.test(line.trim());
+    if (isBlock) { inBlock = false; result.push(line); }
+    else if (line.trim() === '') { inBlock = false; result.push(''); }
+    else { result.push(inBlock ? line : '<p>' + line + '</p>'); inBlock = false; }
+  }
+
+  return result.join('\n');
+}
+
+// ─── Append message to DOM ───────────────────────────────────────────────────
+function appendMessage(role, contentText, thinking = '') {
+  const empty = document.getElementById('empty-state');
+  if (empty) empty.classList.add('hidden');
+
+  const wrapper = document.createElement('div');
+  wrapper.className = 'msg-wrapper';
+
+  const msg = document.createElement('div');
+  msg.className = `msg ${role}`;
+
+  const avatar = document.createElement('div');
+  avatar.className = 'msg-avatar';
+  avatar.textContent = role === 'user' ? 'Y' : 'C';
+
+  const body = document.createElement('div');
+  body.className = 'msg-body';
+
+  const name = document.createElement('div');
+  name.className = 'msg-name';
+  name.textContent = role === 'user' ? 'You' : 'Claude';
+
+  const content = document.createElement('div');
+  content.className = 'msg-content';
+
+  if (thinking) {
+    const thinkDiv = document.createElement('div');
+    thinkDiv.className = 'thinking-block';
+    thinkDiv.innerHTML = `
+      <div class="thinking-toggle" onclick="toggleThinkingBlock(this)">▶ Show thinking</div>
+      <div class="thinking-content collapsed">${escapeHtml(thinking)}</div>`;
+    content.appendChild(thinkDiv);
+  }
+
+  const textDiv = document.createElement('div');
+  if (role === 'user') {
+    textDiv.innerHTML = `<p>${escapeHtml(contentText).replace(/\n/g, '<br>')}</p>`;
+  } else {
+    textDiv.innerHTML = renderMarkdown(contentText);
+  }
+  content.appendChild(textDiv);
+
+  body.appendChild(name);
+  body.appendChild(content);
+  msg.appendChild(avatar);
+  msg.appendChild(body);
+  wrapper.appendChild(msg);
+
+  document.getElementById('messages').appendChild(wrapper);
+  scrollToBottom();
+  return { wrapper, content, textDiv };
+}
+
+function toggleThinkingBlock(btn) {
+  const content = btn.nextElementSibling;
+  const collapsed = content.classList.contains('collapsed');
+  content.classList.toggle('collapsed', !collapsed);
+  btn.textContent = collapsed ? '▼ Hide thinking' : '▶ Show thinking';
+}
+
+function escapeHtml(str) {
+  return str.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+// ─── Streaming append ─────────────────────────────────────────────────────────
+function appendTypingIndicator() {
+  const empty = document.getElementById('empty-state');
+  if (empty) empty.classList.add('hidden');
+
+  const wrapper = document.createElement('div');
+  wrapper.className = 'msg-wrapper';
+  wrapper.id = 'typing-indicator';
+
+  wrapper.innerHTML = `
+    <div class="msg claude">
+      <div class="msg-avatar">C</div>
+      <div class="msg-body">
+        <div class="msg-name">Claude</div>
+        <div class="msg-content"><div class="typing-dots"><span></span><span></span><span></span></div></div>
+      </div>
+    </div>`;
+
+  document.getElementById('messages').appendChild(wrapper);
+  scrollToBottom();
+}
+
+function removeTypingIndicator() {
+  const el = document.getElementById('typing-indicator');
+  if (el) el.remove();
+}
+
+// ─── Send message ─────────────────────────────────────────────────────────────
+async function sendMessage() {
+  if (isStreaming) return;
+
+  const apiKey = localStorage.getItem('claude_api_key');
+  if (!apiKey) { showSetup(); return; }
+
+  const promptEl = document.getElementById('prompt');
+  const text = promptEl.value.trim();
+  if (!text) return;
+
+  const model = document.getElementById('model-select').value;
+  const systemPrompt = document.getElementById('system-prompt').value.trim();
+
+  // Update stored model preference
+  localStorage.setItem('claude_model', model);
+
+  // Add user message
+  messages.push({ role: 'user', content: text });
+  appendMessage('user', text);
+
+  promptEl.value = '';
+  promptEl.style.height = 'auto';
+
+  // Disable send
+  const sendBtn = document.getElementById('send-btn');
+  sendBtn.disabled = true;
+  isStreaming = true;
+
+  appendTypingIndicator();
+
+  // Build request body
+  const body = {
+    model,
+    max_tokens: 8096,
+    stream: true,
+    messages: messages.map(m => ({ role: m.role, content: m.content })),
+  };
+
+  if (systemPrompt) body.system = systemPrompt;
+
+  if (useThinking) {
+    body.thinking = { type: 'adaptive' };
+    body.max_tokens = 16000;
+  }
+
+  abortController = new AbortController();
+
+  try {
+    const resp = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-api-key': apiKey,
+        'anthropic-version': '2023-06-01',
+        'anthropic-dangerous-direct-browser-access': 'true',
+      },
+      body: JSON.stringify(body),
+      signal: abortController.signal,
+    });
+
+    if (!resp.ok) {
+      const err = await resp.json().catch(() => ({}));
+      throw new Error(err.error?.message || `HTTP ${resp.status}`);
+    }
+
+    // Stream SSE
+    const reader = resp.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+
+    let fullText = '';
+    let thinkingText = '';
+    let currentBlockType = '';
+
+    let msgEl = null;
+    let textDiv = null;
+
+    removeTypingIndicator();
+
+    // Create the assistant message container immediately
+    const empty = document.getElementById('empty-state');
+    if (empty) empty.classList.add('hidden');
+
+    const wrapper = document.createElement('div');
+    wrapper.className = 'msg-wrapper';
+    const msg = document.createElement('div');
+    msg.className = 'msg claude';
+    msg.innerHTML = `<div class="msg-avatar">C</div>`;
+    const body2 = document.createElement('div');
+    body2.className = 'msg-body';
+    const name = document.createElement('div');
+    name.className = 'msg-name';
+    name.textContent = 'Claude';
+    const content = document.createElement('div');
+    content.className = 'msg-content';
+    textDiv = document.createElement('div');
+    textDiv.innerHTML = '<span class="cursor"></span>';
+    content.appendChild(textDiv);
+    body2.appendChild(name);
+    body2.appendChild(content);
+    msg.appendChild(body2);
+    wrapper.appendChild(msg);
+    document.getElementById('messages').appendChild(wrapper);
+    msgEl = { wrapper, content, textDiv };
+    scrollToBottom();
+
+    let thinkingDiv = null;
+    let thinkingContent = null;
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split('\n');
+      buffer = lines.pop(); // keep incomplete line
+
+      for (const line of lines) {
+        if (!line.startsWith('data: ')) continue;
+        const data = line.slice(6).trim();
+        if (data === '[DONE]') continue;
+
+        try {
+          const event = JSON.parse(data);
+
+          if (event.type === 'content_block_start') {
+            currentBlockType = event.content_block?.type || '';
+
+            if (currentBlockType === 'thinking' && useThinking && !thinkingDiv) {
+              thinkingDiv = document.createElement('div');
+              thinkingDiv.className = 'thinking-block';
+              thinkingDiv.innerHTML = `
+                <div class="thinking-toggle" onclick="toggleThinkingBlock(this)">▶ Show thinking</div>
+                <div class="thinking-content collapsed"></div>`;
+              thinkingContent = thinkingDiv.querySelector('.thinking-content');
+              msgEl.content.insertBefore(thinkingDiv, msgEl.textDiv);
+            }
+          }
+
+          if (event.type === 'content_block_delta') {
+            const delta = event.delta;
+
+            if (delta.type === 'thinking_delta') {
+              thinkingText += delta.thinking;
+              if (thinkingContent) thinkingContent.textContent = thinkingText;
+            }
+
+            if (delta.type === 'text_delta') {
+              fullText += delta.text;
+              msgEl.textDiv.innerHTML = renderMarkdown(fullText) + '<span class="cursor"></span>';
+              scrollToBottom();
+            }
+          }
+
+        } catch (_) { /* skip malformed */ }
+      }
+    }
+
+    // Remove cursor
+    const cursor = msgEl.textDiv.querySelector('.cursor');
+    if (cursor) cursor.remove();
+    msgEl.textDiv.innerHTML = renderMarkdown(fullText);
+
+    // Store assistant message
+    messages.push({ role: 'assistant', content: fullText });
+
+  } catch (err) {
+    removeTypingIndicator();
+    if (err.name !== 'AbortError') {
+      const errWrapper = document.createElement('div');
+      errWrapper.className = 'msg-wrapper';
+      errWrapper.innerHTML = `<div class="msg claude"><div class="msg-avatar">C</div><div class="msg-body"><div class="msg-name">Claude</div><div class="msg-content"><div class="msg-error">Error: ${escapeHtml(err.message)}</div></div></div></div>`;
+      document.getElementById('messages').appendChild(errWrapper);
+      scrollToBottom();
+      // Remove the failed user message from history
+      messages.pop();
+    }
+  } finally {
+    isStreaming = false;
+    sendBtn.disabled = false;
+    abortController = null;
+    document.getElementById('prompt').focus();
+  }
+}
+</script>
+</body>
+</html>
